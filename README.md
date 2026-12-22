@@ -6,8 +6,8 @@ displays the posts badly.
 
 | Round | Posts | Dates | Online | Offline file |
 |---|---|---|---|---|
-| **Second round (current)** | 38 | Expression-of-interest survey 18 Dec 2026 – 4 Jan 2027 (up to 10 positions, treated equally, not ranked). Hiring manager review 5–15 Jan, results by end of January 2027, moves staggered through 2027. | https://zachdanz.github.io/MRPJobExplorer/ | `dist/mrp-explorer.html` |
-| First round (archived) | 108 | Applications 29 Oct – 8 Nov 2026 (closed) | https://zachdanz.github.io/MRPJobExplorer/round-1/ | `dist/mrp-explorer-round1.html` |
+| **Second round (current)** | 38 | Expression-of-interest survey 18 Dec 2026 – 4 Jan 2027 (up to 10 positions, treated equally, not ranked). Hiring manager review 5–15 Jan, results by end of January 2027, moves staggered through 2027. | https://zachdanz.github.io/MRP-Job-Explorer/ | `dist/mrp-explorer.html` |
+| First round (archived) | 108 | Applications 29 Oct – 8 Nov 2026 (closed) | https://zachdanz.github.io/MRP-Job-Explorer/round-1/ | `dist/mrp-explorer-round1.html` |
 
 Each round is a separate page, and they are not mixed: every page links to the other one. All 38 second-round
 posts were also in the first round. On a second-round post's page, a link opens the same post in the archived
@@ -29,8 +29,8 @@ One page per round that combines:
   posts (clearly marked as unofficial).
 
 ### How to open it
-**Online:** https://zachdanz.github.io/MRPJobExplorer/ (second round). The first round is at
-https://zachdanz.github.io/MRPJobExplorer/round-1/. Neither needs a download.
+**Online:** https://zachdanz.github.io/MRP-Job-Explorer/ (second round). The first round is at
+https://zachdanz.github.io/MRP-Job-Explorer/round-1/. Neither needs a download.
 
 **Offline:** Save the file (`mrp-explorer.html` for the second round) and **double-click it**. It opens in your browser. It needs no internet, login or installation,
 and it makes no network requests. It works on a phone too.
@@ -97,7 +97,7 @@ Click "Compare" on 2 or 3 posts, then open the **Compare** tab to see them side 
 
 ### Folder layout
 ```
-MRPJobExplorer/
+MRP-Job-Explorer/
   scripts/build.py            the one build command (builds every round)
   scripts/parse_jos.py        JO text parser (also runnable on its own: python scripts/parse_jos.py round2)
   scripts/import_pdfs.py      turns a round delivered as PDFs into compendium.csv + JO text (needs pdftotext)
@@ -149,7 +149,7 @@ The build **refuses to write the explorer** if any WhatsApp number from the shee
 data (stars, notes, rankings) lives only in each user's browser and can never be in the dist file.
 
 ### Online version (GitHub Pages)
-The explorer is online at **https://zachdanz.github.io/MRPJobExplorer/** (current round) and `/round-1/`
+The explorer is online at **https://zachdanz.github.io/MRP-Job-Explorer/** (current round) and `/round-1/`
 (archive). GitHub Pages serves the `/docs` folder of the `main` branch. After a rebuild, commit and push `docs/` to
 update the online version. It is public: anyone with the link can see it.
 
