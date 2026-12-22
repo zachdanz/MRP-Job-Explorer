@@ -1,13 +1,16 @@
-"""Build the MRP 2026 Explorer.
+"""Build the MRP 2026 Explorer: one page per MRP round (see ROUNDS below).
 
     python scripts/build.py
 
-Steps:
+For each round, with its files in data/<round>/:
  1. Parse the JO texts (scripts/parse_jos.py).
- 2. Read the unofficial post-sharing CSV and match each entry to compendium posts.
- 3. Write data/posts.json (one record per compendium post) and data/shared_not_in_compendium.json.
- 4. Write data/build_report.md for review.
- 5. Build dist/mrp-explorer.html (single self-contained file) from explorer/template.html.
+ 2. Read the round's unofficial post-sharing CSV (data/<round>/raw/*Post_Sharing*.csv), if there is one, and match
+    each entry to compendium posts. Without a sheet, unofficial information already in data/<round>/posts.json is
+    kept as it is (this is how the archived first round is rebuilt: its sheet is not kept).
+ 3. Write data/<round>/posts.json (one record per compendium post) and shared_not_in_compendium.json.
+ 4. Write data/<round>/build_report.md for review.
+ 5. Build the round's single self-contained page from explorer/template.html: the GitHub Pages copy (docs/...)
+    and the downloadable copy (dist/...).
 
 Matching never claims certainty. Each entry -> post link gets one of these levels:
   reported  "Reported by post holder"   one clean MJO number; entity + duty station agree with compendium
@@ -31,14 +34,47 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import parse_jos  # noqa: E402
 
 ROOT = parse_jos.ROOT
-DATA = parse_jos.DATA
-DIST = os.path.join(ROOT, 'dist')
+DATA_ROOT = parse_jos.DATA
 TEMPLATE = os.path.join(ROOT, 'explorer', 'template.html')
-MANUAL = os.path.join(DATA, 'manual_matches.json')
-# Local-only folder (gitignored): the secret key behind the anonymous entry ids, and who each id is.
-PRIVATE = os.path.join(DATA, 'private')
-SALT_FILE = os.path.join(PRIVATE, 'entry_id_key.txt')
-KEY_FILE = os.path.join(PRIVATE, 'entry_key.md')
+
+# One entry per MRP round, the current one first. Each round is its own page with its own personal-data key
+# (`storage`), so shortlists and notes from different rounds never mix. `page` is the GitHub Pages copy,
+# `dist` the file people can download and open offline.
+ROUNDS = [
+    dict(key='round2', name='second round', title='MRP 2026 Explorer · Second round', archived=False,
+         page='docs/index.html', dist='dist/mrp-explorer.html', storage='mrp2026-round2-explorer',
+         banner='Second round · expression-of-interest survey open 18 Dec 2026 – 4 Jan 2027.',
+         window_label='Second round dates',
+         window='Expression-of-interest survey 18 Dec 2026 – 4 Jan 2027 · hiring manager review 5–15 Jan 2027 · '
+                'results by end of January 2027 · moves staggered through 2027',
+         about='Second round timeline: the expression-of-interest survey is open from 18 December 2026 to '
+               '4 January 2027 (extended for the holidays). Hiring managers review candidates from 5 to 15 January, '
+               'and results are expected by the end of January 2027. Moves will be staggered through 2027. '
+               'The JO texts come from the second-round MJO document. Where a JO is identical to the first round, '
+               'the text copied from Inspira then is shown.',
+         max_choices=10,
+         choices_note='The survey lets you express interest in up to 10 positions. They are treated equally, '
+                      'not ranked: your order here is only for your own planning.',
+         previous='round1'),
+    dict(key='round1', name='first round', title='MRP 2026 Explorer · First round (archived)', archived=True,
+         page='docs/round-1/index.html', dist='dist/mrp-explorer-round1.html', storage='mrp2026-explorer',
+         banner='First round · applications 29 Oct – 8 Nov 2026 (closed). Kept for reference.',
+         window_label=None, window=None, about=None, max_choices=None, choices_note=None, previous=None),
+]
+
+# Set per round by use_round().
+DATA = MANUAL = PRIVATE = SALT_FILE = KEY_FILE = None
+
+
+def use_round(r):
+    """Point the module-level paths at data/<round>/."""
+    global DATA, MANUAL, PRIVATE, SALT_FILE, KEY_FILE
+    DATA = os.path.join(DATA_ROOT, r['key'])
+    MANUAL = os.path.join(DATA, 'manual_matches.json')
+    # Local-only folder (gitignored): the secret key behind the anonymous entry ids, and who each id is.
+    PRIVATE = os.path.join(DATA, 'private')
+    SALT_FILE = os.path.join(PRIVATE, 'entry_id_key.txt')
+    KEY_FILE = os.path.join(PRIVATE, 'entry_key.md')
 # Identifying fields: used inside the build only, never written to any published output.
 PRIVATE_FIELDS = ('name', 'email', 'csv_row')
 
@@ -52,7 +88,7 @@ NETWORKS = {'DEVNET', 'MAGNET', 'INFONET', 'POLNET', 'ITECNET', 'LEGALNET', 'LOG
 # ---------------------------------------------------------------- post-sharing CSV
 
 def find_csv():
-    """The post-sharing sheet: any CSV in data/raw whose name contains 'Post_Sharing' (newest wins)."""
+    """The round's post-sharing sheet: any CSV in data/<round>/raw whose name contains 'Post_Sharing' (newest wins)."""
     files = sorted(glob.glob(os.path.join(DATA, 'raw', '*Post_Sharing*.csv')), key=os.path.getmtime)
     return files[-1] if files else None
 
@@ -74,7 +110,7 @@ def tidy(v):
 
 
 def id_key():
-    """Secret key for the anonymous entry ids, created once and kept in data/private/ (never committed).
+    """Secret key for the anonymous entry ids, created once and kept in data/<round>/private/ (never committed).
     The same key gives the same id for the same NAME, so manual matches survive a re-download of the sheet,
     but without the key nobody can tell whose entry an id is."""
     os.makedirs(PRIVATE, exist_ok=True)
@@ -343,7 +379,7 @@ def match_entry(e, comp, jos, manual):
 def load_manual():
     """data/manual_matches.json:
     {"matches": {"<entry_id>": ["215401", ...]}, "no_match": ["<entry_id>", ...]}
-    entry_ids (anonymous, like E-3f9a1c) are listed in data/build_report.md; data/private/entry_key.md says
+    entry_ids (anonymous, like E-3f9a1c) are listed in data/<round>/build_report.md; data/<round>/private/entry_key.md says
     whose entry each one is."""
     if not os.path.exists(MANUAL):
         return {'matches': {}, 'no_match': []}
@@ -356,22 +392,39 @@ def load_manual():
 
 def main():
     built = datetime.datetime.now().strftime('%Y-%m-%d %H:%M')
-    jos, problems = parse_jos.parse(verbose=False)
+    for r in ROUNDS:
+        use_round(r)
+        build_round(r, built)
+
+
+def build_round(r, built):
+    jos, problems = parse_jos.parse(DATA, verbose=False)
     comp = list(csv.DictReader(open(os.path.join(DATA, 'compendium.csv'), encoding='utf-8')))
-    cm = {c['mjo_number']: c for c in comp}
     manual = load_manual()
 
     csv_path = find_csv()
     entries = read_entries(csv_path) if csv_path else []
+    # No sheet: keep the unofficial information from the last build that had one (e.g. the archived first round).
+    kept = None
     if not csv_path:
-        problems.append('No post-sharing CSV found in data/raw (expected a name containing "Post_Sharing").')
-    for k in list(manual['matches']) + manual['no_match']:
-        if k not in {e['entry_id'] for e in entries}:
-            problems.append(f'manual_matches.json refers to unknown entry "{k}".')
+        old = os.path.join(DATA, 'posts.json')
+        if os.path.exists(old):
+            kept = {p['mjo_number']: p['unofficial'] for p in json.load(open(old, encoding='utf-8'))}
+        if not any((kept or {}).values()):
+            kept = None
+    if not csv_path and not kept:
+        problems.append('No post-sharing CSV in this round\'s raw folder (expected a name containing "Post_Sharing"): '
+                        'no unofficial information.')
+    if csv_path:
+        for k in list(manual['matches']) + manual['no_match']:
+            if k not in {e['entry_id'] for e in entries}:
+                problems.append(f'manual_matches.json refers to unknown entry "{k}".')
 
     # Match every entry.
-    by_post = {c['mjo_number']: [] for c in comp}
+    by_post = {c['mjo_number']: list((kept or {}).get(c['mjo_number'], [])) for c in comp}
     unmatched = []
+    if kept:
+        unmatched = json.load(open(os.path.join(DATA, 'shared_not_in_compendium.json'), encoding='utf-8'))
     for e in entries:
         cands, notes = match_entry(e, comp, jos, manual)
         for c in cands:
@@ -388,7 +441,7 @@ def main():
 
     # Several entries on one post: say so on each of them.
     for m, lst in by_post.items():
-        if len(lst) > 1:
+        if len(lst) > 1 and not kept:
             for x in lst:
                 x['notes'] = x['notes'] + [f'{len(lst)} post-sharing entries could describe this post.']
         order = {'reported': 0, 'manual': 1, 'likely': 2, 'possible': 3}
@@ -416,12 +469,19 @@ def main():
     json.dump(unmatched, open(os.path.join(DATA, 'shared_not_in_compendium.json'), 'w', encoding='utf-8'),
               ensure_ascii=False, indent=1)
 
-    write_report(built, comp, jos, posts, entries, unmatched, problems, csv_path)
-    write_private_key(entries)
-    build_html(built, posts, unmatched)
-    check_no_identities(entries)
-    print(f'Built {built}: {len(posts)} posts, {sum(p["has_full_jo"] for p in posts)} with full JO, '
-          f'{len(entries)} post-sharing entries ({len(unmatched)} not matched). See data/build_report.md')
+    if kept:
+        # The report from the build that had the sheet stays as it is (it lists the entries and their matches).
+        print(f'{r["key"]}: no post-sharing sheet; kept the unofficial information already in posts.json.')
+    else:
+        write_report(built, comp, jos, posts, entries, unmatched, problems, csv_path)
+    if entries:
+        write_private_key(entries)
+    outputs = build_html(r, built, posts, unmatched)
+    check_no_identities(entries, outputs)
+    n_unof = sum(len(p['unofficial']) > 0 for p in posts)
+    print(f'Built {r["key"]} {built}: {len(posts)} posts, {sum(p["has_full_jo"] for p in posts)} with full JO, '
+          f'{len(entries)} post-sharing entries in the sheet, {n_unof} posts with unofficial information. '
+          f'Pages: {", ".join(os.path.relpath(o, ROOT) for o in outputs)}')
 
 
 def label(c):
@@ -459,7 +519,7 @@ def write_report(built, comp, jos, posts, entries, unmatched, problems, csv_path
          f'{", ".join(p["mjo_number"] for p in posts if not p["has_full_jo"]) or "none"}',
          f'- JO texts not in the compendium: {", ".join(sorted(set(jos) - set(cm))) or "none"}',
          f'- Post-sharing CSV: {os.path.basename(csv_path) if csv_path else "NOT FOUND"} '
-         f'({len(entries)} entries; names and emails are not published, see data/private/entry_key.md)',
+         f'({len(entries)} entries; names and emails are not published, see data/<round>/private/entry_key.md)',
          '- Posts by best unofficial confidence level:']
     for lvl in ('reported', 'manual', 'likely', 'possible', 'none'):
         R.append(f'  - {lvl}: {best.get(lvl, 0)}')
@@ -491,7 +551,7 @@ def write_report(built, comp, jos, posts, entries, unmatched, problems, csv_path
 
 
 def write_private_key(entries):
-    """data/private/entry_key.md (gitignored): which anonymous id belongs to whom, for reviewing matches."""
+    """data/<round>/private/entry_key.md (gitignored): which anonymous id belongs to whom, for reviewing matches."""
     R = ['# Entry key — PRIVATE, do not share or commit', '',
          'Which anonymous entry id belongs to whom. Use the ids in data/manual_matches.json.', '',
          '| entry_id | name | email | sheet row | entity / duty station | title | candidates |', '|---|---|---|---|---|---|---|']
@@ -503,11 +563,11 @@ def write_private_key(entries):
     open(KEY_FILE, 'w', encoding='utf-8').write('\n'.join(R) + '\n')
 
 
-def check_no_identities(entries):
+def check_no_identities(entries, pages):
     """Safety net: stop if a submitter's name or email appears in anything that gets published."""
     outputs = [os.path.join(DATA, f) for f in ('posts.json', 'shared_not_in_compendium.json', 'build_report.md',
                                               'manual_matches.json')]
-    outputs += [os.path.join(DIST, 'mrp-explorer.html'), os.path.join(ROOT, 'docs', 'index.html')]
+    outputs += pages
     needles = {x.lower() for e in entries for x in (e['name'], e['email']) if x}
     for path in outputs:
         if not os.path.exists(path):
@@ -522,21 +582,52 @@ def oneline(s):
     return re.sub(r'\s+', ' ', s or '').replace('|', '/').strip()
 
 
-def build_html(built, posts, unmatched):
-    if not os.path.exists(TEMPLATE):
-        print('(explorer/template.html not found yet: skipping the HTML build)')
-        return
-    payload = dict(built=built, posts=posts, shared_not_in_compendium=unmatched)
-    # Escape '<' so text in the data can never close the <script> tag.
-    blob = json.dumps(payload, ensure_ascii=False, separators=(',', ':')).replace('<', '\\u003c')
-    html = open(TEMPLATE, encoding='utf-8').read().replace('/*__DATA__*/null', blob)
-    check_no_whatsapp(html)
-    os.makedirs(DIST, exist_ok=True)
-    open(os.path.join(DIST, 'mrp-explorer.html'), 'w', encoding='utf-8').write(html)
-    # GitHub Pages serves docs/ (https://zachdanz.github.io/MRPJobExplorer/): keep docs/index.html in sync.
-    pages = os.path.join(ROOT, 'docs')
-    os.makedirs(pages, exist_ok=True)
-    open(os.path.join(pages, 'index.html'), 'w', encoding='utf-8').write(html)
+def link(src, dst, site):
+    """Relative link from one round's page to another's. On the website use folder links (round-1/, ../);
+    the downloaded files are opened from disk, where only file names work."""
+    rel = os.path.relpath(os.path.join(ROOT, dst), os.path.dirname(os.path.join(ROOT, src))).replace(os.sep, '/')
+    if site and rel.endswith('index.html'):
+        rel = rel[:-len('index.html')] or './'
+    return rel
+
+
+def round_info(r, target, site):
+    """The `round` object the page reads (see the DATA comment in explorer/template.html)."""
+    links = []
+    for o in ROUNDS:
+        if o is not r:
+            label = f'{o["name"].capitalize()} (archived) →' if o['archived'] else f'Go to the current {o["name"]} →'
+            links.append(dict(label=label, href=link(target, o['page' if site else 'dist'], site)))
+    previous = None
+    if r.get('previous'):
+        o = next(x for x in ROUNDS if x['key'] == r['previous'])
+        prev_posts = json.load(open(os.path.join(DATA_ROOT, o['key'], 'posts.json'), encoding='utf-8'))
+        previous = dict(name=o['name'], href=link(target, o['page' if site else 'dist'], site),
+                        mjos=[p['mjo_number'] for p in prev_posts],
+                        unofficial_mjos=[p['mjo_number'] for p in prev_posts if p['unofficial']])
+    info = {k: r[k] for k in ('key', 'name', 'title', 'archived', 'storage', 'banner', 'window_label', 'window',
+                              'about', 'max_choices', 'choices_note')}
+    return dict(info, links=links, previous=previous, has_unofficial=None)
+
+
+def build_html(r, built, posts, unmatched):
+    """Write the round's page twice (website copy and downloadable copy); return the paths written."""
+    template = open(TEMPLATE, encoding='utf-8').read()
+    has_unof = any(p['unofficial'] for p in posts) or bool(unmatched)
+    written = []
+    for target, site in ((r['page'], True), (r['dist'], False)):
+        info = round_info(r, target, site)
+        info['has_unofficial'] = has_unof
+        payload = dict(built=built, round=info, posts=posts, shared_not_in_compendium=unmatched)
+        # Escape '<' so text in the data can never close the <script> tag.
+        blob = json.dumps(payload, ensure_ascii=False, separators=(',', ':')).replace('<', '\\u003c')
+        html = template.replace('/*__DATA__*/null', blob)
+        check_no_whatsapp(html)
+        path = os.path.join(ROOT, target)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        open(path, 'w', encoding='utf-8').write(html)
+        written.append(path)
+    return written
 
 
 def check_no_whatsapp(html):

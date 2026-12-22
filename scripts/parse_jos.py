@@ -1,7 +1,9 @@
 """Parse data/raw/YPP_Mobility_Job_Opening.txt (JOs separated by lines of '=') against data/compendium.csv.
 
-Run on its own:   python scripts/parse_jos.py      (or via scripts/build.py, which calls parse())
-Outputs: data/jos_parsed.json, data/raw/jos/<MJO>.txt, data/validation_report.md
+Run on its own:   python scripts/parse_jos.py [round2]     (or via scripts/build.py, which calls parse())
+Reads and writes one round's folder, data/<round>/:
+  input   raw/YPP_Mobility_Job_Opening.txt, compendium.csv
+  output  jos_parsed.json, raw/jos/<MJO>.txt, validation_report.md
 
 Inspira text quirks handled here:
 - Header: title and level come AFTER their labels; department and duty station come BEFORE theirs.
@@ -15,10 +17,10 @@ import csv
 import json
 import os
 import re
+import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, 'data')
-SRC = os.path.join(DATA, 'raw', 'YPP_Mobility_Job_Opening.txt')
 
 # Section headers: lines exactly equal to one of these labels (after the header block).
 SECTIONS = ['Org. Setting and Reporting', 'Responsibilities', 'Competencies', 'Eligibility & Suitability Req',
@@ -98,8 +100,10 @@ def parse_block(ch):
     return rec
 
 
-def parse(verbose=True):
-    """Parse all JOs; write outputs; return (jos dict keyed by MJO, list of problem strings)."""
+def parse(data_dir, verbose=True):
+    """Parse one round's JOs; write outputs; return (jos dict keyed by MJO, list of problem strings)."""
+    DATA = data_dir
+    SRC = os.path.join(DATA, 'raw', 'YPP_Mobility_Job_Opening.txt')
     os.makedirs(os.path.join(DATA, 'raw', 'jos'), exist_ok=True)
     comp = list(csv.DictReader(open(os.path.join(DATA, 'compendium.csv'), encoding='utf-8')))
     cm = {c['mjo_number']: c for c in comp}
@@ -161,4 +165,4 @@ def parse(verbose=True):
 
 
 if __name__ == '__main__':
-    parse()
+    parse(os.path.join(DATA, sys.argv[1] if len(sys.argv) > 1 else 'round2'))

@@ -1,6 +1,8 @@
-# The raw post-sharing sheet (names, emails, WhatsApp numbers) and data/private/ (the key that links
+# The raw post-sharing sheets (names, emails, WhatsApp numbers) and data/<round>/private/ (the key that links
 # anonymous entry ids to people): never commit them.
-# (Everything the explorer needs from the sheet is in data/posts.json and dist/, without any of those.)
+# (Everything the explorer needs from a sheet is in data/<round>/posts.json and the built pages, without any of those.)
+data/*/raw/*Post_Sharing*.csv
 data/raw/*Post_Sharing*.csv
-__pycache__/
+data/*/private/
 data/private/
+__pycache__/

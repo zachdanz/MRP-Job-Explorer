@@ -65,12 +65,18 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1
 .banner { background: var(--warn-bg); color: var(--warn); font-size: .875rem; border-bottom: 1px solid var(--border); }
 .banner .wrap { padding-top: 6px; padding-bottom: 6px; display: flex; gap: 12px; flex-wrap: wrap; justify-content: space-between; }
 .banner strong { font-weight: 600; }
+.round-bar { background: var(--accent-bg); color: var(--text); font-size: .9rem; border-bottom: 1px solid var(--border); }
+.round-bar .wrap { padding-top: 6px; padding-bottom: 6px; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.round-bar.archived { background: var(--surface-2); }
+.round-bar a { color: var(--accent); font-weight: 600; }
+.prev-round { border-left: 4px solid var(--unof-border); }
+.over-limit { color: var(--bad); font-weight: 600; }
 .storage-warning { background: var(--bad-bg); color: var(--bad); font-size: .875rem; }
 .storage-warning .wrap { padding-top: 6px; padding-bottom: 6px; }
 header.top { background: var(--surface); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 5; }
 @media (max-width: 700px) { header.top { position: static; } }
 header.top .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-top: 10px; padding-bottom: 10px; }
-.brand { font-weight: 700; font-size: 1.1rem; margin-right: auto; white-space: nowrap; text-decoration: none; color: var(--text); }
+.brand { font-weight: 700; font-size: 1.1rem; margin-right: auto; min-width: 0; overflow-wrap: anywhere; text-decoration: none; color: var(--text); }
 .search { flex: 1 1 320px; display: flex; gap: 6px; order: 3; min-width: 0; }
 .search input { flex: 1; min-width: 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); }
 nav.tabs { display: flex; gap: 4px; flex-wrap: wrap; order: 2; }
@@ -222,12 +228,13 @@ footer { color: var(--muted); font-size: .85rem; padding: 24px 0; border-top: 1p
   <span><strong>Unofficial tool.</strong> Data may contain errors — always verify against the original JO on Inspira.</span>
   <span id="buildDate"></span>
 </div></div>
+<div class="round-bar" id="roundBar" role="note"><div class="wrap" id="roundNote"></div></div>
 <div class="storage-warning" id="storageWarning" hidden><div class="wrap">
   Your browser is blocking local storage for this file, so stars, notes and tags will not be kept after you close it.
   Use “Export backup” on the Shortlist page to save them.
 </div></div>
 <header class="top"><div class="wrap">
-  <a class="brand" href="#v=browse">MRP 2026 Explorer</a>
+  <a class="brand" href="#v=browse" id="brand">MRP 2026 Explorer</a>
   <nav class="tabs" aria-label="Views" id="tabs"></nav>
   <div class="search" role="search">
     <label for="q" class="sr-only">Search all posts</label>
@@ -242,16 +249,21 @@ footer { color: var(--muted); font-size: .85rem; padding: 24px 0; border-top: 1p
 <script>
 'use strict';
 /* =====================================================================================================
-   DATA — inserted by scripts/build.py. Shape: {built, posts: [...], shared_not_in_compendium: [...]}
+   DATA — inserted by scripts/build.py. Shape: {built, round: {...}, posts: [...], shared_not_in_compendium: [...]}
+   round: {key, name, title, archived, storage, banner, links: [{label, href}], window_label, window,
+           has_unofficial, max_choices, choices_note, previous: {name, href, mjos, unofficial_mjos} | null}
+   Each round is a separate page with its own personal-data key, so rounds never mix.
    ===================================================================================================== */
 const DATA = /*__DATA__*/null;
+const ROUND = DATA.round;
+const HAS_UNOF = ROUND.has_unofficial;
 const POSTS = DATA.posts;
 const BY_ID = Object.fromEntries(POSTS.map(p => [p.mjo_number, p]));
 
 /* =====================================================================================================
    PERSONAL DATA — localStorage only, keyed by MJO number so it carries over to new versions of this file.
    ===================================================================================================== */
-const STORE_KEY = 'mrp2026-explorer:personal:v1';
+const STORE_KEY = ROUND.storage + ':personal:v1';  // per round: first-round notes stay with the first round
 const UI_KEY = 'mrp2026-explorer:ui:v1';
 let storageOK = true;
 function emptyMe() { return { rank: [], notes: {}, hidden: {}, tags: {}, compare: [] }; }
@@ -333,6 +345,7 @@ const UNOF_LEVELS = ['reported', 'manual', 'likely', 'possible', 'none'];
 const UNOF_FILTER_LABEL = { reported: 'Reported by post holder', manual: 'Matched manually', likely: 'Likely match',
   possible: 'Possible match', none: 'None' };
 function unofBadge(p) {
+  if (!HAS_UNOF) return '';
   const lvl = p.unofficial_best, n = p.unofficial.length;
   const txt = { reported: 'Unofficial: reported', manual: 'Unofficial: matched manually', likely: 'Unofficial: likely',
     possible: `Unofficial: possible (${n})`, none: 'Unofficial: none' }[lvl];
@@ -422,7 +435,7 @@ const FACETS = [
   { key: 'unof', label: 'Unofficial description', get: p => [UNOF_FILTER_LABEL[p.unofficial_best]],
     order: UNOF_LEVELS.map(l => UNOF_FILTER_LABEL[l]) },
   { key: 'tag', label: 'My tags', get: p => tagsOf(p.mjo_number), personal: true },
-];
+].filter(f => HAS_UNOF || f.key !== 'unof');
 const SORTS = {
   title: ['Title', (a, b) => a.display_title.localeCompare(b.display_title)],
   ds: ['Duty station', (a, b) => a.duty_station.localeCompare(b.duty_station) || a.display_title.localeCompare(b.display_title)],
@@ -482,7 +495,7 @@ function activeFilterCount() { return FACETS.reduce((n, f) => n + S.f[f.key].len
    RENDERING
    ===================================================================================================== */
 const VIEWS = [['browse', 'Browse'], ['overview', 'Overview'], ['shortlist', 'Shortlist'], ['compare', 'Compare'],
-  ['shared', 'Not in compendium'], ['help', 'Help']];
+  ['shared', 'Not in compendium'], ['help', 'Help']].filter(([v]) => HAS_UNOF || v !== 'shared');
 function renderTabs() {
   const cur = S.v === 'post' ? 'browse' : S.v;
   $('#tabs').innerHTML = VIEWS.map(([v, l]) => {
@@ -580,7 +593,8 @@ function renderPost() {
   const kv = [['MJO number', id], ['Title (official, from JO)', j ? j.title_full : null],
     ['Compendium title', p.title_compendium + (p.title_differs ? ' — differs from the JO title' : '')],
     ['Entity', p.entity], ['Department', j && j.department], ['Duty station', p.duty_station], ['Level', p.level],
-    ['Job network', p.job_network], ['Job family', p.job_family], ['YPP exercise', j && j.ypp_exercise],
+    ['Job network', p.job_network], ['Job family', p.job_family],
+    ROUND.window ? [ROUND.window_label, ROUND.window] : ['YPP exercise', j && j.ypp_exercise],
     ['Reports to', j && j.reports_to_snippet]];
   return `
   <div class="detail-nav">
@@ -591,7 +605,8 @@ function renderPost() {
   <article>
     <h2 id="postTitle" tabindex="-1">${hl(p.display_title, terms)}</h2>
     ${badges(p)}
-    <p class="small"><a href="#h-unof" data-act="jump">Jump to the unofficial post-holder information ↓</a></p>
+    ${HAS_UNOF ? '<p class="small"><a href="#h-unof" data-act="jump">Jump to the unofficial post-holder information ↓</a></p>' : ''}
+    ${previousRoundPanel(id)}
     <section class="panel" aria-labelledby="h-comp"><h3 id="h-comp">Post information</h3>
       <dl class="kv">${kv.filter(x => x[1]).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${hl(v, terms)}</dd>`).join('')}</dl>
     </section>
@@ -640,7 +655,7 @@ function officialPanel(p, terms) {
   h += `<details class="section"><summary>Full eligibility text (as written in the JO)</summary>${textBlock(j.eligibility, terms, 'elig')}</details>`;
   if (j.career_development) h += `<details class="section" open><summary>Career development</summary>${textBlock(j.career_development, terms, 'cd')}</details>`;
   if (j.ypp_conditions) h += `<details class="section" open><summary>YPP conditions</summary>${textBlock(j.ypp_conditions, terms, 'ypp')}</details>`;
-  h += `<details class="section"><summary>Raw JO text (exactly as copied from Inspira)</summary><pre class="raw">${hl(j.raw_text, terms)}</pre></details>`;
+  h += `<details class="section"><summary>Raw JO text (as in the source document)</summary><pre class="raw">${hl(j.raw_text, terms)}</pre></details>`;
   return `<section class="panel" aria-labelledby="h-off"><h3 id="h-off">Official job opening (from Inspira)</h3>${h}</section>`;
 }
 function entryHtml(e, terms, withConfidence) {
@@ -659,7 +674,18 @@ function entryHtml(e, terms, withConfidence) {
   }).join('') + '</dl></article>';
   return h;
 }
+/** In a later round: point to the same MJO in the archived earlier round (a link only; data is not copied over). */
+function previousRoundPanel(id) {
+  const pr = ROUND.previous;
+  if (!pr || !pr.mjos.includes(id)) return '';
+  const href = pr.href + '#v=post&post=' + encodeURIComponent(id);
+  const unof = pr.unofficial_mjos.includes(id);
+  return `<section class="panel prev-round"><h3>Also offered in the ${esc(pr.name)}</h3>
+    <p>This MJO was in the ${esc(pr.name)} too.${unof ? ' The archived page shows unofficial post-holder information that could describe it, from that round\'s post-sharing sheet: not verified, possibly out of date, and check its confidence level.' : ''}</p>
+    <p><a class="btn" href="${esc(href)}">Open it in the archived ${esc(pr.name)} →</a></p></section>`;
+}
 function unofficialPanel(p, terms) {
+  if (!HAS_UNOF) return '';
   const list = p.unofficial;
   return `<section class="panel unofficial" aria-labelledby="h-unof">
     <h3 id="h-unof">Unofficial — written by the current post holder</h3>
@@ -696,12 +722,13 @@ function renderOverview() {
   <div class="tiles">
     <div class="tile"><div class="big">${POSTS.length}</div><div class="lbl">posts in the compendium (all P2)</div></div>
     <div class="tile"><div class="big">${withJo}</div><div class="lbl">with the full JO text${withJo < POSTS.length ? ` (${POSTS.length - withJo} not yet added)` : ''}</div></div>
-    <div class="tile"><div class="big">${withUnof}</div><div class="lbl">with at least one unofficial description (any confidence)</div></div>
+    ${HAS_UNOF ? `<div class="tile"><div class="big">${withUnof}</div><div class="lbl">with at least one unofficial description (any confidence)</div></div>` : ''}
+    ${ROUND.previous ? `<div class="tile"><div class="big">${POSTS.filter(p => ROUND.previous.mjos.includes(p.mjo_number)).length}</div><div class="lbl">also offered in the ${esc(ROUND.previous.name)}</div></div>` : ''}
     <div class="tile"><div class="big">${nonEn}</div><div class="lbl">require a language other than English</div></div>
-    <div class="tile"><div class="big">${DATA.shared_not_in_compendium.length}</div><div class="lbl">shared posts not in the compendium</div></div>
+    ${HAS_UNOF ? `<div class="tile"><div class="big">${DATA.shared_not_in_compendium.length}</div><div class="lbl">shared posts not in the compendium</div></div>` : ''}
   </div>
   <div class="charts">
-    ${bars('Unofficial description — best confidence per post', 'unof', unofCounts)}
+    ${HAS_UNOF ? bars('Unofficial description — best confidence per post', 'unof', unofCounts) : ''}
     ${bars('Full JO', 'jo', countBy(fc('jo').get))}
     ${bars('Duty station', 'ds', countBy(fc('ds').get))}
     ${bars('Job network', 'net', countBy(fc('net').get))}
@@ -731,7 +758,10 @@ function renderShortlist() {
         <button class="btn small" data-act="star" data-id="${id}" aria-label="Remove ${esc(p.display_title)} from shortlist">Remove</button>
       </div></li>`;
   }).join('');
+  const max = ROUND.max_choices, over = max && ids.length > max;
   return `<h2>My shortlist</h2>
+  ${max ? `<div class="panel"><p><strong class="${over ? 'over-limit' : ''}">${ids.length} of up to ${max}</strong> — ${esc(ROUND.choices_note || '')}</p>
+    ${over ? `<p class="over-limit">You have more than ${max} posts here: narrow it down before filling in the survey.</p>` : ''}</div>` : ''}
   <p class="muted">Star posts with “Shortlist”. Drag to rank them (or use ↑ ↓). Your shortlist, notes, tags and hidden posts are stored only in this browser and are keyed by MJO number, so they carry over when you open a newer version of this file from the same place.</p>
   <div class="row" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px">
     <button class="btn" data-act="export-csv" ${ids.length ? '' : 'disabled'}>Export shortlist (CSV)</button>
@@ -757,10 +787,10 @@ function exportCSV() {
     const p = BY_ID[id];
     rows.push([i + 1, id, p.display_title, p.duty_station, p.entity, tagsOf(id).join(', '), ME.notes[id] || '']);
   });
-  download('mrp2026-shortlist.csv', '﻿' + rows.map(r => r.map(q).join(',')).join('\r\n'), 'text/csv;charset=utf-8');
+  download(ROUND.storage.replace('-explorer', '') + '-shortlist.csv', '﻿' + rows.map(r => r.map(q).join(',')).join('\r\n'), 'text/csv;charset=utf-8');
 }
 function exportJSON() {
-  const payload = { app: 'mrp2026-explorer', version: 1, exported: new Date().toISOString(), data: ME };
+  const payload = { app: ROUND.storage, version: 1, exported: new Date().toISOString(), data: ME };
   download(`mrp2026-my-data-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(payload, null, 2), 'application/json');
 }
 function importJSON(file) {
@@ -768,7 +798,8 @@ function importJSON(file) {
   r.onload = () => {
     try {
       const obj = JSON.parse(r.result);
-      if (!obj || obj.app !== 'mrp2026-explorer' || !obj.data) throw new Error('not a backup from this tool');
+      if (!obj || !obj.data || !String(obj.app || '').startsWith('mrp2026')) throw new Error('not a backup from this tool');
+      if (obj.app !== ROUND.storage && !confirm('This backup was made on another round\'s page. Import it into the ' + ROUND.name + ' anyway?')) return;
       const incoming = normaliseMe(obj.data);
       const msg = `Replace your current personal data (${ME.rank.length} shortlisted, ${Object.keys(ME.notes).length} notes) ` +
         `with the backup (${incoming.rank.length} shortlisted, ${Object.keys(incoming.notes).length} notes)?`;
@@ -811,7 +842,7 @@ function renderCompare() {
       ${row('Education', p => jt(p, 'education'))}
       ${row('Experience', p => jt(p, 'experience'))}
       ${row('Language requirement', p => p.jo && p.jo.languages.sentence ? esc(p.jo.languages.sentence) : '<span class="muted">—</span>')}
-      ${row('Unofficial (post holder)', unof)}
+      ${HAS_UNOF ? row('Unofficial (post holder)', unof) : ''}
       ${row('My tags', p => esc(tagsOf(p.mjo_number).map(t => '#' + t).join(' ')) || '<span class="muted">—</span>')}
       ${row('My notes', p => ME.notes[p.mjo_number] ? fmt(ME.notes[p.mjo_number]) : '<span class="muted">—</span>')}
     </tbody></table></div>`;
@@ -829,12 +860,16 @@ function renderShared() {
 /* ---------------------------------------------------------------- help */
 function renderHelp() {
   return `<div class="panel help"><h2>About this tool</h2>
-  <p>An unofficial, searchable view of the ${POSTS.length} mobility job openings (MJOs) in the 2026 YPP Managed Reassignment Programme. It combines the official compendium, the full JO texts copied from Inspira, and the crowd-sourced post-sharing sheet. <strong>Always verify against the original JO on Inspira.</strong> This version was built ${esc(DATA.built)}.</p>
+  <p>An unofficial, searchable view of the ${POSTS.length} mobility job openings (MJOs) in the <strong>${esc(ROUND.name)}</strong> of the 2026 YPP Managed Reassignment Programme. It combines the official compendium, the full JO texts from Inspira${HAS_UNOF ? ', and the crowd-sourced post-sharing sheet' : ''}. <strong>Always verify against the original JO on Inspira.</strong> This version was built ${esc(DATA.built)}.</p>
+  ${ROUND.about ? `<p>${esc(ROUND.about)}</p>` : ''}
+  ${ROUND.links.length ? `<p>Other rounds: ${ROUND.links.map(l => `<a href="${esc(l.href)}">${esc(l.label)}</a>`).join(' · ')}. Each round has its own page and its own private notes.</p>` : ''}
   <h3>Badges</h3><dl>
     <dt>Full JO / Full JO not yet added</dt><dd>Whether the full job opening text is included. Without it, only the compendium line is shown.</dd>
     <dt>“French required” etc.</dt><dd>A language other than English in the JO's Required Languages table.</dd>
-    <dt>Unofficial: reported / matched manually / likely / possible (N) / none</dt><dd>The best confidence level of the post-sharing entries that could describe this post. N is the number of entries attached to the post.</dd>
+    ${HAS_UNOF ? '' : '<dt>Also offered in an earlier round</dt><dd>On a post\'s page: a link to the same MJO in the archived earlier round, which may have unofficial post-holder information.</dd>'}
+    <dt ${HAS_UNOF ? '' : 'hidden'}>Unofficial: reported / matched manually / likely / possible (N) / none</dt><dd ${HAS_UNOF ? '' : 'hidden'}>The best confidence level of the post-sharing entries that could describe this post. N is the number of entries attached to the post.</dd>
   </dl>
+  ${HAS_UNOF ? '' : '<!--'}
   <h3>Confidence levels (unofficial descriptions)</h3>
   <p>An entry in the post-sharing sheet is never treated as certainly belonging to a post.</p><dl>
     <dt>Reported by post holder</dt><dd>The entry gives exactly one MJO number, and its entity and duty station agree with the compendium.</dd>
@@ -843,6 +878,7 @@ function renderHelp() {
     <dt>Possible match (1 of N)</dt><dd>The entry could describe any of N posts (several numbers given, or none, but entity + duty station + title fit N posts). It is shown on each of them.</dd>
     <dt>“Post holder may not be participating”</dt><dd>The holder said “Not participating” or “Requesting deferral”: the post may not be in the exercise. These are never above “Possible”.</dd>
   </dl>
+  ${HAS_UNOF ? '' : '-->'}
   <h3>Your private data</h3>
   <p>Shortlist, ranking, notes, tags and “Not for me” are stored <strong>only in this browser</strong> (localStorage) — never in this file, never sent anywhere. They are keyed by MJO number, so when you get a newer version of this file and open it <strong>from the same folder with the same file name</strong> in the same browser, your data is still there. Other browsers, private windows or clearing site data will not have it.</p>
   <p>To be safe, use <strong>Shortlist → Export backup</strong> now and then, and <strong>Import backup</strong> to restore it (e.g. on another computer or browser).</p>
@@ -978,7 +1014,13 @@ function afterRender() {
    ===================================================================================================== */
 applyTheme(loadUI().theme);
 $('#buildDate').textContent = 'Data version: ' + DATA.built;
-$('#footer').innerHTML = `MRP 2026 Explorer · unofficial · data built ${esc(DATA.built)} · ${POSTS.length} posts, ${POSTS.filter(p => p.has_full_jo).length} with full JO · your notes stay in this browser.`;
+document.title = ROUND.title;
+$('#brand').textContent = ROUND.title;
+$('#roundBar').classList.toggle('archived', !!ROUND.archived);
+$('#roundNote').innerHTML = `<span>${ROUND.archived ? '<strong>Archived.</strong> ' : ''}${esc(ROUND.banner)}</span>` +
+  ROUND.links.map(l => `<a href="${esc(l.href)}">${esc(l.label)}</a>`).join('');
+if (!HAS_UNOF) $('#q').placeholder = 'Search titles and JO text…  (press /)';
+$('#footer').innerHTML = `${esc(ROUND.title)} · unofficial · data built ${esc(DATA.built)} · ${POSTS.length} posts, ${POSTS.filter(p => p.has_full_jo).length} with full JO · your notes stay in this browser.`;
 if (!storageOK) $('#storageWarning').hidden = false;
 window.addEventListener('hashchange', () => { readHash(); render(); });
 readHash(); render();
