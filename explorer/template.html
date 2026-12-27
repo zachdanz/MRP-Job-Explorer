@@ -495,7 +495,7 @@ function activeFilterCount() { return FACETS.reduce((n, f) => n + S.f[f.key].len
    RENDERING
    ===================================================================================================== */
 const VIEWS = [['browse', 'Browse'], ['overview', 'Overview'], ['shortlist', 'Shortlist'], ['compare', 'Compare'],
-  ['shared', 'Not in compendium'], ['help', 'Help']].filter(([v]) => HAS_UNOF || v !== 'shared');
+  ['shared', 'Not in compendium'], ['help', 'Help']].filter(([v]) => v !== 'shared' || DATA.shared_not_in_compendium.length);
 function renderTabs() {
   const cur = S.v === 'post' ? 'browse' : S.v;
   $('#tabs').innerHTML = VIEWS.map(([v, l]) => {
@@ -661,7 +661,7 @@ function officialPanel(p, terms) {
 function entryHtml(e, terms, withConfidence) {
   let h = '<article class="entry">';
   if (withConfidence) {
-    h += `<div><span class="badge unof-${e.confidence}">${esc(e.confidence_label)}</span></div>
+    h += `<div><span class="badge unof-${e.confidence}">${esc(e.confidence_label)}</span>${e.from_round ? ` <span class="badge">From the ${esc(e.from_round)}</span>` : ''}</div>
       <ul class="reasons">${(e.reasons || []).map(r => `<li>${esc(r)}</li>`).join('')}</ul>`;
   }
   for (const n of e.notes || []) {
@@ -681,7 +681,7 @@ function previousRoundPanel(id) {
   const href = pr.href + '#v=post&post=' + encodeURIComponent(id);
   const unof = pr.unofficial_mjos.includes(id);
   return `<section class="panel prev-round"><h3>Also offered in the ${esc(pr.name)}</h3>
-    <p>This MJO was in the ${esc(pr.name)} too.${unof ? ' The archived page shows unofficial post-holder information that could describe it, from that round\'s post-sharing sheet: not verified, possibly out of date, and check its confidence level.' : ''}</p>
+    <p>This MJO was in the ${esc(pr.name)} too.${unof ? ' The post-holder information collected then is shown below, and on the archived page.' : ''}</p>
     <p><a class="btn" href="${esc(href)}">Open it in the archived ${esc(pr.name)} →</a></p></section>`;
 }
 function unofficialPanel(p, terms) {
@@ -690,6 +690,7 @@ function unofficialPanel(p, terms) {
   return `<section class="panel unofficial" aria-labelledby="h-unof">
     <h3 id="h-unof">Unofficial — written by the current post holder</h3>
     <p class="small">From the crowd-sourced post-sharing sheet, without the contributors' names and contact details. Not verified. The link between an entry and this post is never certain: read the confidence level and reason first.</p>
+    ${list.some(e => e.from_round) ? `<p class="small"><strong>Collected in the ${esc(list.find(e => e.from_round).from_round)}.</strong> There is no post-sharing sheet for the ${esc(ROUND.name)} yet, so this is what the post holder wrote then, kept with the confidence level it had. It may be out of date.</p>` : ''}
     ${list.length ? (list.length > 1 ? `<p class="small"><strong>${list.length} entries</strong> could describe this post; each is labelled separately.</p>` : '') +
       list.map(e => entryHtml(e, terms, true)).join('')
       : '<p class="muted">No post-sharing entry seems to describe this post.</p>'}
@@ -725,7 +726,7 @@ function renderOverview() {
     ${HAS_UNOF ? `<div class="tile"><div class="big">${withUnof}</div><div class="lbl">with at least one unofficial description (any confidence)</div></div>` : ''}
     ${ROUND.previous ? `<div class="tile"><div class="big">${POSTS.filter(p => ROUND.previous.mjos.includes(p.mjo_number)).length}</div><div class="lbl">also offered in the ${esc(ROUND.previous.name)}</div></div>` : ''}
     <div class="tile"><div class="big">${nonEn}</div><div class="lbl">require a language other than English</div></div>
-    ${HAS_UNOF ? `<div class="tile"><div class="big">${DATA.shared_not_in_compendium.length}</div><div class="lbl">shared posts not in the compendium</div></div>` : ''}
+    ${DATA.shared_not_in_compendium.length ? `<div class="tile"><div class="big">${DATA.shared_not_in_compendium.length}</div><div class="lbl">shared posts not in the compendium</div></div>` : ''}
   </div>
   <div class="charts">
     ${HAS_UNOF ? bars('Unofficial description — best confidence per post', 'unof', unofCounts) : ''}
@@ -866,7 +867,7 @@ function renderHelp() {
   <h3>Badges</h3><dl>
     <dt>Full JO / Full JO not yet added</dt><dd>Whether the full job opening text is included. Without it, only the compendium line is shown.</dd>
     <dt>“French required” etc.</dt><dd>A language other than English in the JO's Required Languages table.</dd>
-    ${HAS_UNOF ? '' : '<dt>Also offered in an earlier round</dt><dd>On a post\'s page: a link to the same MJO in the archived earlier round, which may have unofficial post-holder information.</dd>'}
+    ${ROUND.previous ? `<dt>Also offered in the ${esc(ROUND.previous.name)}</dt><dd>On a post's page: a link to the same MJO in the archived ${esc(ROUND.previous.name)}. Unofficial entries from that round's post-sharing sheet are shown on posts offered again, marked “From the ${esc(ROUND.previous.name)}”, with the confidence level they had then. They may be out of date.</dd>` : ''}
     <dt ${HAS_UNOF ? '' : 'hidden'}>Unofficial: reported / matched manually / likely / possible (N) / none</dt><dd ${HAS_UNOF ? '' : 'hidden'}>The best confidence level of the post-sharing entries that could describe this post. N is the number of entries attached to the post.</dd>
   </dl>
   ${HAS_UNOF ? '' : '<!--'}

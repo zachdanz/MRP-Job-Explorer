@@ -9,10 +9,11 @@ displays the posts badly.
 | **Second round (current)** | 38 | Expression-of-interest survey 18 Dec 2026 – 4 Jan 2027 (up to 10 positions, treated equally, not ranked). Hiring manager review 5–15 Jan, results by end of January 2027, moves staggered through 2027. | https://zachdanz.github.io/MRP-Job-Explorer/ | `dist/mrp-explorer.html` |
 | First round (archived) | 108 | Applications 29 Oct – 8 Nov 2026 (closed) | https://zachdanz.github.io/MRP-Job-Explorer/round-1/ | `dist/mrp-explorer-round1.html` |
 
-Each round is a separate page, and they are not mixed: every page links to the other one. All 38 second-round
-posts were also in the first round. On a second-round post's page, a link opens the same post in the archived
-first round, which has the unofficial post-holder information collected then. There is no post-sharing sheet
-for the second round yet.
+Each round is a separate page with its own notes, and every page links to the other one. All 38 second-round
+posts were also in the first round. There is no post-sharing sheet for the second round yet, so for the 20
+second-round posts that had post-holder entries in the first round, those entries are shown on the second-round
+page too. They are marked **"From the first round"**, keep the confidence level they had then, and may be out of
+date. Each second-round post's page also links to the same post in the archived first round.
 
 > **Unofficial tool. Data may contain errors — always verify against the original JO on Inspira.**
 > The build date is shown at the top right of the page, so you can tell which version you have.
@@ -25,8 +26,8 @@ for the second round yet.
 One page per round that combines:
 - the official **compendium** of that round,
 - the **full JO text** of each post (second round: all 38; first round: 107 of 108),
-- in the first round, the crowd-sourced **post-sharing sheet**, where current post holders described their
-  posts (clearly marked as unofficial).
+- the crowd-sourced **post-sharing sheet**, where current post holders described their posts (clearly marked as
+  unofficial). It was collected in the first round; the second-round page shows the entries for posts offered again.
 
 ### How to open it
 **Online:** https://zachdanz.github.io/MRP-Job-Explorer/ (second round). The first round is at
@@ -120,6 +121,11 @@ The raw post-sharing CSVs and `private/` folders are **gitignored**, because the
 and WhatsApp numbers. Everything else is committed. Contributors' names and emails are **never published**:
 entries carry anonymous ids, `private/entry_id_key.txt` is the secret key behind them, and `private/entry_key.md`
 says whose entry each id is. Keep that folder: without its key, ids change.
+
+**Carried-over entries.** A round with `previous` set shows the earlier round's unofficial entries on posts
+offered again (same MJO number), marked with `from_round`. They are rebuilt from the earlier round's `posts.json`
+on every build and keep their earlier confidence level. Fewer posts doesn't make a "possible" match more likely,
+because the entry may describe a post that wasn't offered again. A note on the entry names any such post.
 
 **First round is frozen.** Its sheet and key are no longer kept, so the build reuses the (anonymised)
 unofficial information already in `data/round1/posts.json` instead of matching again. It leaves round 1's

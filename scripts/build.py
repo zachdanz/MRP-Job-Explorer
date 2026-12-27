@@ -41,7 +41,7 @@ TEMPLATE = os.path.join(ROOT, 'explorer', 'template.html')
 # (`storage`), so shortlists and notes from different rounds never mix. `page` is the GitHub Pages copy,
 # `dist` the file people can download and open offline.
 ROUNDS = [
-    dict(key='round2', name='second round', title='MRP 2026 Explorer · Second round', archived=False,
+    dict(key='round2', name='second round', dates='December 2026 – January 2027', title='MRP 2026 Explorer · Second round', archived=False,
          page='docs/index.html', dist='dist/mrp-explorer.html', storage='mrp2026-round2-explorer',
          banner='Second round · expression-of-interest survey open 18 Dec 2026 – 4 Jan 2027.',
          window_label='Second round dates',
@@ -51,7 +51,9 @@ ROUNDS = [
                '4 January 2027 (extended for the holidays). Hiring managers review candidates from 5 to 15 January, '
                'and results are expected by the end of January 2027. Moves will be staggered through 2027. '
                'The JO texts come from the second-round MJO document. Where a JO is identical to the first round, '
-               'the text copied from Inspira then is shown.',
+               'the text copied from Inspira then is shown. There is no second-round post-sharing sheet yet: '
+               'the unofficial post-holder information shown comes from the first-round sheet, for posts offered '
+               'again, and may be out of date.',
          max_choices=10,
          choices_note='The survey lets you express interest in up to 10 positions. They are treated equally, '
                       'not ranked: your order here is only for your own planning.',
@@ -59,6 +61,7 @@ ROUNDS = [
     dict(key='round1', name='first round', title='MRP 2026 Explorer · First round (archived)', archived=True,
          page='docs/round-1/index.html', dist='dist/mrp-explorer-round1.html', storage='mrp2026-explorer',
          banner='First round · applications 29 Oct – 8 Nov 2026 (closed). Kept for reference.',
+         dates='October–November 2026',
          window_label=None, window=None, about=None, max_choices=None, choices_note=None, previous=None),
 ]
 
@@ -408,11 +411,12 @@ def build_round(r, built):
     kept = None
     if not csv_path:
         old = os.path.join(DATA, 'posts.json')
-        if os.path.exists(old):
-            kept = {p['mjo_number']: p['unofficial'] for p in json.load(open(old, encoding='utf-8'))}
+        if os.path.exists(old):  # entries carried over from an earlier round are rebuilt below, not kept
+            kept = {p['mjo_number']: [e for e in p['unofficial'] if not e.get('from_round')]
+                    for p in json.load(open(old, encoding='utf-8'))}
         if not any((kept or {}).values()):
             kept = None
-    if not csv_path and not kept:
+    if not csv_path and not kept and not r.get('previous'):
         problems.append('No post-sharing CSV in this round\'s raw folder (expected a name containing "Post_Sharing"): '
                         'no unofficial information.')
     if csv_path:
@@ -447,6 +451,8 @@ def build_round(r, built):
         order = {'reported': 0, 'manual': 1, 'likely': 2, 'possible': 3}
         lst.sort(key=lambda x: (order[x['confidence']], x['n_candidates']))
 
+    carried = carry_from_previous(r, by_post)
+
     posts = []
     for c in comp:
         m = c['mjo_number']
@@ -473,7 +479,7 @@ def build_round(r, built):
         # The report from the build that had the sheet stays as it is (it lists the entries and their matches).
         print(f'{r["key"]}: no post-sharing sheet; kept the unofficial information already in posts.json.')
     else:
-        write_report(built, comp, jos, posts, entries, unmatched, problems, csv_path)
+        write_report(built, comp, jos, posts, entries, unmatched, problems, csv_path, carried)
     if entries:
         write_private_key(entries)
     outputs = build_html(r, built, posts, unmatched)
@@ -482,6 +488,36 @@ def build_round(r, built):
     print(f'Built {r["key"]} {built}: {len(posts)} posts, {sum(p["has_full_jo"] for p in posts)} with full JO, '
           f'{len(entries)} post-sharing entries in the sheet, {n_unof} posts with unofficial information. '
           f'Pages: {", ".join(os.path.relpath(o, ROOT) for o in outputs)}')
+
+
+def carry_from_previous(r, by_post):
+    """Add the earlier round's unofficial entries to posts that are offered again (same MJO number).
+
+    They keep the confidence level they were given in the earlier round: fewer posts now does not make a
+    "possible" match more likely (the entry may describe a post that was not offered again). Each one is marked
+    with `from_round` and a note, so the page can say where it comes from. Returns the number of entries added."""
+    if not r.get('previous'):
+        return 0
+    prev = next(x for x in ROUNDS if x['key'] == r['previous'])
+    prev_posts = json.load(open(os.path.join(DATA_ROOT, prev['key'], 'posts.json'), encoding='utf-8'))
+    where = {}
+    for p in prev_posts:
+        for e in p['unofficial']:
+            where.setdefault(e['entry_id'], []).append(p['mjo_number'])
+    n = 0
+    for p in prev_posts:
+        if p['mjo_number'] not in by_post:
+            continue
+        for e in p['unofficial']:
+            gone = [m for m in where[e['entry_id']] if m != p['mjo_number'] and m not in by_post]
+            notes = [f'From the {prev["name"]} post-sharing sheet ({prev["dates"]}). It was linked to this MJO in the '
+                     f'{prev["name"]} and has not been updated since, so it may be out of date.']
+            if gone:
+                notes.append(f'In the {prev["name"]} it could also describe {", ".join(gone)}, which '
+                             f'{"is" if len(gone) == 1 else "are"} not offered in the {r["name"]}.')
+            by_post[p['mjo_number']].append(dict(e, from_round=prev['name'], notes=notes + e['notes']))
+            n += 1
+    return n
 
 
 def label(c):
@@ -506,7 +542,7 @@ def pretty_title(t):
     return ' '.join(w if (i and w in small) else w[:1].upper() + w[1:] for i, w in enumerate(words))
 
 
-def write_report(built, comp, jos, posts, entries, unmatched, problems, csv_path):
+def write_report(built, comp, jos, posts, entries, unmatched, problems, csv_path, carried=0):
     cm = {c['mjo_number']: c for c in comp}
     best = {}
     for p in posts:
@@ -520,6 +556,7 @@ def write_report(built, comp, jos, posts, entries, unmatched, problems, csv_path
          f'- JO texts not in the compendium: {", ".join(sorted(set(jos) - set(cm))) or "none"}',
          f'- Post-sharing CSV: {os.path.basename(csv_path) if csv_path else "NOT FOUND"} '
          f'({len(entries)} entries; names and emails are not published, see data/<round>/private/entry_key.md)',
+         f'- Unofficial entries carried over from the previous round (same MJO number): {carried}',
          '- Posts by best unofficial confidence level:']
     for lvl in ('reported', 'manual', 'likely', 'possible', 'none'):
         R.append(f'  - {lvl}: {best.get(lvl, 0)}')
